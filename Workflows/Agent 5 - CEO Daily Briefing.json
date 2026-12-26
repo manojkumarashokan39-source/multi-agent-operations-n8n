@@ -1,0 +1,181 @@
+{
+  "name": "Agent 5 - CEO Daily Briefing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c627d0ec-7885-4045-a12f-7ddbaffab64b",
+      "name": "Daily 8 PM Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1821943902,
+          "mode": "list",
+          "cachedResultName": "CRM_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=1821943902"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "41d8580f-3277-400f-b3ec-15b08648957d",
+      "name": "Read CRM_Leads",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all()\n  .map(item => item.json)\n  .filter(r => r && Object.keys(r).length > 0 && (r.brand_name || r.website_url || r.status || r.date || r.Date));\n\nconst triggerTs = $('Daily 8 PM Trigger').first()?.json?.timestamp;\nconst today = (typeof triggerTs === 'string' && triggerTs.length >= 10)\n  ? triggerTs.slice(0, 10)\n  : new Date().toISOString().split('T')[0];\n\nconst isSameDay = (rawDate) => {\n  if (!rawDate) return false;\n  const s = String(rawDate).trim();\n  if (s.includes(today)) return true;\n  const parsed = new Date(s);\n  if (!Number.isNaN(parsed.getTime())) {\n    return parsed.toISOString().split('T')[0] === today;\n  }\n  return false;\n};\n\nconst todaysLeads = rows.filter(r => isSameDay(r.date ?? r.Date));\nconst statusCounts = rows.reduce((acc, r) => {\n  const st = r.status || r.Status || 'Unknown';\n  acc[st] = (acc[st] || 0) + 1;\n  return acc;\n}, {});\n\nreturn [{\n  json: {\n    today,\n    total_leads_all_time: rows.length,\n    todays_new_leads_count: todaysLeads.length,\n    todays_leads_sample: todaysLeads.slice(0, 10),\n    pipeline_breakdown: statusCounts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "be8d36a3-4c4e-4259-9610-aa0305df6f64",
+      "name": "Summarize Pipeline Metrics"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: \"You are the Chief of Staff for a solo founder running an autonomous AI company (ExamReady). Summarize today's telemetry into an ultra-crisp, high-signal 5-line executive briefing.\\n\\nDate: \" + ($json.today || \"\") + \"\\nNew Leads Today: \" + ($json.todays_new_leads_count ?? 0) + \"\\nTotal Leads All Time: \" + ($json.total_leads_all_time ?? 0) + \"\\nPipeline Breakdown: \" + JSON.stringify($json.pipeline_breakdown || {}) + \"\\nToday's Leads Sample: \" + JSON.stringify($json.todays_leads_sample || []) + \"\\n\\nFormat strictly as 5 concise bullet lines: 1) New leads today, 2) Total pipeline & breakdown, 3) Notable lead/gap highlighted, 4) Recommended CEO priority for tomorrow, 5) Overall system health.\" }] }] }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "6b3b5739-3044-4cbb-b12f-f3d72f054eac",
+      "name": "Generate 5-Line CEO Briefing (Gemini 2.5 Flash)",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "your_email@example.com",
+        "subject": "=CEO Daily Briefing ({{ $('Summarize Pipeline Metrics').item.json.today }}) — {{ $('Summarize Pipeline Metrics').item.json.todays_new_leads_count }} New Leads",
+        "emailType": "text",
+        "message": "={{ $json.candidates?.[0]?.content?.parts?.[0]?.text || 'No briefing generated (check Gemini API response).' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "25ea4dbe-0b75-4dbe-bf21-a3a260366c11",
+      "name": "Email CEO Daily Briefing",
+      "webhookId": "29fdbde3-aec1-433b-a5a2-2045e40fd289",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 8 PM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read CRM_Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CRM_Leads": {
+      "main": [
+        [
+          {
+            "node": "Summarize Pipeline Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Pipeline Metrics": {
+      "main": [
+        [
+          {
+            "node": "Generate 5-Line CEO Briefing (Gemini 2.5 Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate 5-Line CEO Briefing (Gemini 2.5 Flash)": {
+      "main": [
+        [
+          {
+            "node": "Email CEO Daily Briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "dba294ab-e04e-4ad1-94c1-cc892b26ffa3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7949809422ccb299378dcdfff4151ee7570e60d36e6b0fe94f76467d7999763d"
+  },
+  "id": "5CfzyF4JtKiD7Fb165qlg",
+  "tags": []
+}

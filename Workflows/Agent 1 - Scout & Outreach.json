@@ -1,0 +1,644 @@
+{
+  "name": "Agent 1 - Scout & Outreach",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "id": "a8428309-2ddb-42fd-9f4f-24a9564fe97a",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Config",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "Active"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        96
+      ],
+      "id": "ffbf089f-5507-4c89-b76f-da7c1e13fa65",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "YOUR API KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.search_keywords}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        96
+      ],
+      "id": "cf93b114-c25e-475a-a407-ec5739eda6fa",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ `Analyze the following Google search results against the product's one_line_pitch: ${$('Get row(s) in sheet').item.json.one_line_pitch}. Search results: ${JSON.stringify($json.organic || $json)}. Output ONLY a strict JSON array of objects with these exact keys: brand_name, website_url, marketing_gap, custom_pitch.` }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        96
+      ],
+      "id": "0b0ab73b-f4ad-42c8-86a3-652f2dfbf9c0",
+      "name": "AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "modelName": "=models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        752,
+        320
+      ],
+      "id": "587a030d-5cf5-487d-a9ee-72dab6d4e44b",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function extractAndParseJson(text) {\n  let cleaned = text.replace(/```json\\s*/gi, '').replace(/```/g, '').trim();\n  const firstObj = cleaned.indexOf('{');\n  const firstArr = cleaned.indexOf('[');\n  if (firstArr !== -1 && (firstObj === -1 || firstArr < firstObj)) {\n    const lastArr = cleaned.lastIndexOf(']');\n    if (lastArr > firstArr) cleaned = cleaned.slice(firstArr, lastArr + 1);\n  } else if (firstObj !== -1) {\n    const lastObj = cleaned.lastIndexOf('}');\n    if (lastObj > firstObj) cleaned = cleaned.slice(firstObj, lastObj + 1);\n  }\n  let sanitized = '';\n  let inString = false;\n  let escaped = false;\n  for (let i = 0; i < cleaned.length; i++) {\n    const ch = cleaned[i];\n    const code = cleaned.charCodeAt(i);\n    if (inString) {\n      if (escaped) {\n        sanitized += ch;\n        escaped = false;\n      } else if (ch === '\\\\') {\n        sanitized += ch;\n        escaped = true;\n      } else if (ch === '\"') {\n        sanitized += ch;\n        inString = false;\n      } else if (code < 32 || code === 127) {\n        if (code === 10) sanitized += '\\\\n';\n        else if (code === 13) sanitized += '\\\\r';\n        else if (code === 9) sanitized += '\\\\t';\n        else sanitized += ' ';\n      } else {\n        sanitized += ch;\n      }\n    } else {\n      if (ch === '\"') {\n        inString = true;\n        sanitized += ch;\n      } else if (code < 32 && code !== 9 && code !== 10 && code !== 13) {\n        sanitized += ' ';\n      } else {\n        sanitized += ch;\n      }\n    }\n  }\n  try {\n    return JSON.parse(sanitized);\n  } catch (e) {\n    try {\n      return JSON.parse(sanitized.replace(/[\\u0000-\\u001F\\u007F]/g, ' '));\n    } catch (e2) {\n      return [];\n    }\n  }\n}\n\nconst results = [];\nfor (const item of $input.all()) {\n  let raw = item.json.output ?? item.json.text ?? item.json;\n  if (typeof raw === 'string') {\n    raw = extractAndParseJson(raw);\n  }\n  const rows = Array.isArray(raw) ? raw : [raw];\n  for (const row of rows) {\n    results.push({ json: row });\n  }\n}\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        96
+      ],
+      "id": "f3791f8b-4376-405a-9856-0026282457e7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1821943902,
+          "mode": "list",
+          "cachedResultName": "CRM_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=1821943902"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brand_name": "={{ $('Format Final Lead Row').item.json.brand_name}}",
+            "custom_pitch": "={{  $('Format Final Lead Row').item.json.custom_pitch }}",
+            "website_url": "={{  $('Format Final Lead Row').item.json.website_url }}",
+            "marketing_gap": "={{  $('Format Final Lead Row').item.json.marketing_gap }}",
+            "contact_name": "={{ $('Format Final Lead Row').item.json.contact_name}}",
+            "contact_email": "={{ $('Format Final Lead Row').item.json.contact_email}}",
+            "contact_role": "={{  $('Format Final Lead Row').item.json.contact_role }}",
+            "subject": "={{  $('Format Final Lead Row').item.json.subject }}",
+            "date": "={{  $('Format Final Lead Row').item.json.date }}",
+            "email_body": "={{  $('Format Final Lead Row').item.json.email_body }}",
+            "status": "={{  $('Format Final Lead Row').item.json.status }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "brand_name",
+              "displayName": "brand_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website_url",
+              "displayName": "website_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "marketing_gap",
+              "displayName": "marketing_gap",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custom_pitch",
+              "displayName": "custom_pitch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contact_name",
+              "displayName": "contact_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contact_role",
+              "displayName": "contact_role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contact_email",
+              "displayName": "contact_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email_body",
+              "displayName": "email_body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2496,
+        96
+      ],
+      "id": "bee09546-0162-4c81-820c-366eec8581cf",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "YOUR API KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"q\": \"site:linkedin.com/in (\\\"Founder\\\" OR \\\"CEO\\\" OR \\\"Marketing\\\") \\\"{{ $json.brand_name }}\\\"\", \"num\": 3}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "451f4ba9-37b5-4454-9a31-89485439b77f",
+      "name": "Find Founder/Marketing (LinkedIn)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "YOUR API KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"q\": \"\\\"{{ $json.website_url }}\\\" email OR contact OR founder\", \"num\": 5}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1248,
+        192
+      ],
+      "id": "15822c40-17bd-43cc-aff6-5f52bd3e202d",
+      "name": "Search Public Emails"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1472,
+        96
+      ],
+      "id": "fed377b9-23d7-4b87-86a2-df4de241f67c",
+      "name": "Merge Contact Data"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Brand: {{ $('Code in JavaScript').item.json.brand_name }}\nWebsite: {{ $('Code in JavaScript').item.json.website_url }}\nMarketing Gap: {{ $('Code in JavaScript').item.json.marketing_gap }}\nCustom Pitch: {{ $('Code in JavaScript').item.json.custom_pitch }}\nSearch Results: {{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "Extract the CEO, Founder, or Marketing Head name and role from the LinkedIn search results, extract or infer their corporate email from the email search results and website domain, and write a crisp 4-sentence cold email tailored to their marketing_gap and custom_pitch. Return ONLY raw JSON with keys: contact_name, contact_role, contact_email, subject, email_body."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1696,
+        96
+      ],
+      "id": "b54dd804-e333-4765-b6a7-f2b6889212b8",
+      "name": "Email Extractor & Cold Writer"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        320
+      ],
+      "id": "f606d968-fe3b-491b-97d4-8ebe99483732",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst prevItems = $('Code in JavaScript').all();\nconst today = new Date().toISOString().split('T')[0];\n\nreturn items.map((item, i) => {\n  const raw = item.json.output || item.json.text || JSON.stringify(item.json);\n  let parsed = {};\n  try {\n    const cleaned = String(raw).replace(/```json\\s*/gi, '').replace(/```/g, '').trim();\n    const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n    parsed = JSON.parse(match ? match[0] : cleaned);\n  } catch (e) {\n    parsed = { contact_name: '', contact_role: '', contact_email: '', subject: '', email_body: '' };\n  }\n  const lead = prevItems[i]?.json || {};\n  return {\n    json: {\n      brand_name: lead.brand_name || '',\n      website_url: lead.website_url || '',\n      marketing_gap: lead.marketing_gap || '',\n      custom_pitch: lead.custom_pitch || '',\n      contact_name: parsed.contact_name || '',\n      contact_role: parsed.contact_role || '',\n      contact_email: parsed.contact_email || '',\n      subject: parsed.subject || '',\n      email_body: parsed.email_body || '',\n      date: today,\n      status: 'Drafted'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        96
+      ],
+      "id": "26f67d34-7843-45e5-a5e3-3adb075ebd0b",
+      "name": "Format Final Lead Row"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.email_body }}",
+        "options": {
+          "sendTo": "={{ $json.contact_email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2272,
+        96
+      ],
+      "id": "fe77e45a-50f6-456f-9f60-5ca5096642b5",
+      "name": "Create Gmail Draft",
+      "webhookId": "182788ff-b275-4256-aaf1-8da81e56c33b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const leads = $('Format Final Lead Row').all().map(item => item.json);\nconst total_drafts = leads.length;\n\nconst lines = leads.map((lead, idx) => {\n  return `${idx + 1}. ${lead.brand_name || 'Unknown Brand'} (${lead.website_url || 'N/A'})\\n` +\n    `   Contact: ${lead.contact_name || 'N/A'} (${lead.contact_role || 'N/A'}) - ${lead.contact_email || 'N/A'}\\n` +\n    `   Subject: ${lead.subject || 'N/A'}\\n` +\n    `   Status: ${lead.status || 'Drafted'} | Date: ${lead.date || ''}`;\n});\n\nconst report = `Agent 1 - Scout & Outreach Summary Report\\nTotal Cold Email Drafts Ready: ${total_drafts}\\n\\n${lines.join('\\n\\n')}`;\n\nreturn [{ json: { total_drafts, report } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        96
+      ],
+      "id": "d341e7e6-e5d2-4786-9497-112d88c7b935",
+      "name": "Compile Final Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Find Founder/Marketing (LinkedIn)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Search Public Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Public Emails": {
+      "main": [
+        [
+          {
+            "node": "Merge Contact Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Founder/Marketing (LinkedIn)": {
+      "main": [
+        [
+          {
+            "node": "Merge Contact Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Contact Data": {
+      "main": [
+        [
+          {
+            "node": "Email Extractor & Cold Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Email Extractor & Cold Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Extractor & Cold Writer": {
+      "main": [
+        [
+          {
+            "node": "Format Final Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Final Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Create Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Compile Final Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "e5f535b7-c5fb-4cf2-b6b5-34c7907aea26",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7949809422ccb299378dcdfff4151ee7570e60d36e6b0fe94f76467d7999763d"
+  },
+  "id": "KU8pIih-BPzD9LYxfKCVB",
+  "tags": []
+}

@@ -1,0 +1,220 @@
+{
+  "name": "Agent 3 - Onboarding & Billing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-customer",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ea62f5eb-b87f-4892-846f-979d320c475b",
+      "name": "Webhook",
+      "webhookId": "9324c2be-48f8-4f0f-acf6-0fe98d085fd2"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "=Config",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "=product_name",
+              "lookupValue": "={{ $json.body.product_name}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b6d09bec-6028-43c5-8623-b00b69b69c01",
+      "name": "Fetch Product Details",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"contents\":[{\"parts\":[{\"text\":\"Act as a customer success specialist. Write a concise, high-trust welcome email and 3-step quick-start guide using: Customer Name: {{ $('Webhook').item.json.body.customer_name }}, Company Name: {{ $('Webhook').item.json.body.company_name }}, Product Name: {{ $json.product_name }}, One-Line Pitch: {{ $json.one_line_pitch }}.\"}]}]}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "050a2765-d7ff-4d6e-aba9-5645a3bfe832",
+      "name": "Generate Welcome Guide",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{  $('Webhook').item.json.body.customer_email }}",
+        "subject": "=Welcome to {{ $('Fetch Product Details').item.json.product_name }} — Your Quick-Start Guide",
+        "message": "={{  $json.candidates[0].content.parts[0].text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "1a07df1d-b42d-47f9-b3d7-2418f3da85a0",
+      "name": "Send Welcome Email",
+      "webhookId": "a30706e5-f107-45fc-9311-8898d364bc0b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "days"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "54e2b2d5-1e79-43e0-831c-1144d068982f",
+      "name": "Wait 3 Days",
+      "webhookId": "b8804775-8978-4065-93dc-fac0db30cf9a"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{  $('Webhook').item.json.body.customer_email }}",
+        "subject": "=Quick check-in on {{  $('Fetch Product Details').item.json.product_name }}",
+        "message": "=Hi {{ $('Webhook').item.json.body.customer_name }}, I wanted to do a quick check-in to see how your setup for {{ $('Webhook').item.json.body.company_name }} went. Did everything go smoothly, or is there anything our team can help you with? Just reply to this email anytime if you have questions!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "11148964-4e00-4931-a0eb-0b7330a96336",
+      "name": "Send 3-Day Check-In",
+      "webhookId": "fd2845c0-7d77-4c1b-8845-c8f1fd04eb3e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch Product Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Product Details": {
+      "main": [
+        [
+          {
+            "node": "Generate Welcome Guide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Welcome Guide": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 Days": {
+      "main": [
+        [
+          {
+            "node": "Send 3-Day Check-In",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "6b7c1513-096d-4962-8d4e-d7e8d65d1d8c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7949809422ccb299378dcdfff4151ee7570e60d36e6b0fe94f76467d7999763d"
+  },
+  "id": "NZcjWCCTEcf34GU9y9uX1",
+  "tags": []
+}

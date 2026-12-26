@@ -1,0 +1,325 @@
+{
+  "name": "Agent 2 - Content & Growth",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "bb874ed1-ee9d-4815-9331-cbe40a1a5aed",
+      "name": "Daily 10AM Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Config",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "Active"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "010fae02-d2ba-4e8a-b4c2-5ff72b7937a8",
+      "name": "Get Active Products",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Product Name: {{ $json.product_name }}\nOne-Line Pitch: {{ $json.one_line_pitch }}\nTarget Audience & Keywords: {{ $json.search_keywords }}\nGenerate today's 3 organic growth assets (linkedin_post, x_thread, video_script) for this active product.",
+        "options": {
+          "systemMessage": "You are an elite B2B & D2C growth marketer and content strategist. Turn the active product's pitch into punchy, zero-fluff daily organic content across LinkedIn, X (Twitter), and Instagram Reels / YouTube Shorts. Avoid generic AI buzzwords. Return ONLY a valid raw JSON object with these exact 3 keys: \"linkedin_post\" (120-180 word story/insight post with strong hook and CTA), \"x_thread\" (4-tweet thread separated by \"\\n---\\n\"), and \"video_script\" (30-second vertical Reel/Short script with [0-3s HOOK], [3-22s BODY + VISUAL CUES], and [22-30s CTA]). Output ONLY raw JSON, no markdown fences or extra text."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "2ab36109-1b3f-4daa-a933-d7e1081f06c0",
+      "name": "Content & Growth AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        528,
+        224
+      ],
+      "id": "8495de67-06ac-4c1a-b9c7-500a0b7f036d",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiItems = $input.all();\nconst productItems = $('Get Active Products').all();\nconst today = new Date().toISOString().split('T')[0];\n\nreturn aiItems.map((item, idx) => {\n  const raw = item.json.output || item.json.text || JSON.stringify(item.json);\n  const cleaned = String(raw)\n    .replace(/```json\\s*/gi, '')\n    .replace(/```\\s*/g, '')\n    .trim();\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  let parsed = {};\n  if (match) {\n    try {\n      parsed = JSON.parse(match[0]);\n    } catch (e) {\n      parsed = { error: e.message, raw: cleaned };\n    }\n  }\n  const product = productItems[idx]?.json || {};\n  return {\n    json: {\n      product_name: product.product_name || '',\n      linkedin_post: parsed.linkedin_post || '',\n      x_thread: parsed.x_thread || '',\n      video_script: parsed.video_script || '',\n      date: today,\n      status: 'Ready',\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "id": "da7f494e-f1cb-492f-a8c5-c0730015e323",
+      "name": "Format Content Row"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "=Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "product_name",
+              "displayName": "product_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_post",
+              "displayName": "linkedin_post",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "x_thread",
+              "displayName": "x_thread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "video_script",
+              "displayName": "video_script",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "fe868eb2-6f7c-4cc0-a1fd-626a3713fbc1",
+      "name": "Save to Content_Queue",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "your_email@example.com",
+        "subject": "=Agent 2 Content Ready: {{ $json.product_name }} ({{ $json.date }})",
+        "emailType": "text",
+        "message": "=LinkedIn Post:\n{{ $json.linkedin_post }}\n\nX Thread:\n{{ $json.x_thread }}\n\nVideo Script:\n{{ $json.video_script }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "f0c354d3-d481-4ec9-9d24-e8860fa50308",
+      "name": "Email Content Digest",
+      "webhookId": "9bdd389f-67fa-4cd9-a007-43737ff407c6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 10AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Active Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Products": {
+      "main": [
+        [
+          {
+            "node": "Content & Growth AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Content & Growth AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content & Growth AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Content Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Content Row": {
+      "main": [
+        [
+          {
+            "node": "Save to Content_Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Content_Queue": {
+      "main": [
+        [
+          {
+            "node": "Email Content Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "bf784d27-6407-4d45-a5ad-35f0a07130a1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7949809422ccb299378dcdfff4151ee7570e60d36e6b0fe94f76467d7999763d"
+  },
+  "id": "nQK2YKoc5jPCVGh3KokIr",
+  "tags": []
+}

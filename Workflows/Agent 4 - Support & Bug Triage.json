@@ -1,0 +1,252 @@
+{
+  "name": "Agent 4 - Support & Bug Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e809846c-3617-4ff6-9fba-77c86ce01da2",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Master_Product_Brain",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2099140193,
+          "mode": "list",
+          "cachedResultName": "FAQ_Docs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=2099140193"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b2d43035-169b-4437-b6c1-7c39b7ae171b",
+      "name": "Read FAQ_Docs",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jj3l9QIRoDOIG8un",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: \"Analyze the email from \" + ($('Gmail Trigger').item.json.from?.text || $('Gmail Trigger').item.json.from) + \" with subject \\\"\" + $('Gmail Trigger').item.json.subject + \"\\\" and body \\\"\" + $('Gmail Trigger').item.json.text + \"\\\" against the FAQ docs: \" + JSON.stringify($items(\"Read FAQ_Docs\")) + \". Output ONLY raw valid JSON with keys \\\"category\\\" (\\\"GENERAL_QUESTION\\\" or \\\"BUG_OR_FEATURE\\\"), \\\"reply_text\\\", \\\"issue_title\\\", and \\\"issue_body\\\".\" }] }] }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "94442068-a680-4b98-a3b1-4b04bee7b10f",
+      "name": "Classify & Draft Response (Gemini 2.5 Flash)",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zqfGBnPhfB9xLVwP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6d2b93ca-2537-4857-8600-306578f3950e",
+              "leftValue": "={{ JSON.parse($json.candidates[0].content.parts.map(p => p.text || '').join('').replace(/```json|```/g, '').trim()).category }}",
+              "rightValue": "GENERAL_QUESTION",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        0
+      ],
+      "id": "18f66b96-6008-4dbd-bb7d-aa98edb69183",
+      "name": "Is General Question?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Gmail Trigger').item.json.from?.value?.[0]?.address || $('Gmail Trigger').item.json.from }}",
+        "subject": "=Re: {{  $('Gmail Trigger').item.json.subject }}",
+        "message": "={{ JSON.parse($('Classify & Draft Response (Gemini 2.5 Flash)').item.json.candidates[0].content.parts.map(p => p.text || '').join('').replace(/```json|```/g, '').trim()).reply_text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "3cd0f9c1-19c1-463a-8f0a-f670d53e6951",
+      "name": "Send Instant FAQ Reply",
+      "webhookId": "5caffdca-bcbf-4dfe-90cd-887bc50bbcef",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "C4OoKjxdtO2PG4OY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "manojkumarashokan39-source"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "manojkumarashokan39-source",
+          "mode": "list",
+          "cachedResultName": "manojkumarashokan39-source",
+          "cachedResultUrl": "https://github.com/manojkumarashokan39-source/manojkumarashokan39-source"
+        },
+        "title": "={{ JSON.parse($('Classify & Draft Response (Gemini 2.5 Flash)').item.json.candidates[0].content.parts.map(p => p.text || '').join('').replace(/```json|```/g, '').trim()).issue_title }}",
+        "body": "={{ JSON.parse($('Classify & Draft Response (Gemini 2.5 Flash)').item.json.candidates[0].content.parts.map(p => p.text || '').join('').replace(/```json|```/g, '').trim()).issue_body }}",
+        "labels": [],
+        "assignees": []
+      },
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        96
+      ],
+      "id": "6c5b3b82-a3dd-4b5f-b9f0-de1f85a38c7b",
+      "name": "Create GitHub Issue",
+      "webhookId": "cdb03e6b-0479-4065-b97d-fad4463df194",
+      "credentials": {
+        "githubApi": {
+          "id": "lfVepNLH39jKGXrv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read FAQ_Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read FAQ_Docs": {
+      "main": [
+        [
+          {
+            "node": "Classify & Draft Response (Gemini 2.5 Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify & Draft Response (Gemini 2.5 Flash)": {
+      "main": [
+        [
+          {
+            "node": "Is General Question?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is General Question?": {
+      "main": [
+        [
+          {
+            "node": "Send Instant FAQ Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create GitHub Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f9f1c4c3-8f22-4d45-81b0-d3e81f77b624",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7949809422ccb299378dcdfff4151ee7570e60d36e6b0fe94f76467d7999763d"
+  },
+  "id": "nD87JflR3-JzeealavFXZ",
+  "tags": []
+}
