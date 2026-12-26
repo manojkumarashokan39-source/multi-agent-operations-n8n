@@ -1,0 +1,7 @@
+tab_name,columns,description
+Config,"product_name,target_niche,status,owner",Central configuration for active products and agent triggers
+Leads_Outreach,"lead_name,company,email,research_notes,draft_status",Populated by Agent 1 (Scout & Outreach)
+Content_Queue,"product_name,linkedin_post,x_thread,video_script,date,status",Populated by Agent 2 (Content & Growth)
+Onboarding_Billing,"client_name,plan,onboarding_step,invoice_status,last_updated",Managed by Agent 3 (Onboarding & Billing)
+Ops_Logs,"timestamp,agent_name,execution_status,error_details,resolved",Monitored by Agent 4 (Operations Monitor)
+Daily_Briefing,"date,summary_highlights,pending_blockers,sent_status",Aggregated by Agent 5 (CEO Daily Briefing)
